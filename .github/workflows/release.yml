@@ -29,26 +29,31 @@ jobs:
             runner: windows-latest
             archive: processing-4.5.8-windows-x64-portable.zip
             sha256: 4c65a4aa533df51b708f07554109da5e9843c86da3e5bfbe959f87bd8c983740
+            variant: windows-amd64
             asset: calculator-windows-x64.zip
           - artifact: macos-x64
             runner: macos-15-intel
             archive: processing-4.5.8-macos-x64-portable.zip
             sha256: b58eb0ca494f15e1e7f7202172de761569dc039fc686104c740b5b22985aff23
+            variant: macos-x86_64
             asset: calculator-macos-x64.zip
           - artifact: macos-arm64
             runner: macos-15
             archive: processing-4.5.8-macos-aarch64-portable.zip
             sha256: 59a8468fb7dead037b55aa72040320b691ca35317657cefc56a7bd40544428f6
+            variant: macos-aarch64
             asset: calculator-macos-arm64.zip
           - artifact: linux-x64
             runner: ubuntu-24.04
             archive: processing-4.5.8-linux-x64-portable.zip
             sha256: 99929eeaee26bdfb477b8e2fbbb643be1ca862c3a39d0931c8591125fbadc6ec
+            variant: linux-amd64
             asset: calculator-linux-x64.tar.gz
           - artifact: linux-arm64
             runner: ubuntu-24.04-arm
             archive: processing-4.5.8-linux-aarch64-portable.zip
             sha256: 8c04fc4a83f570b9e51ffc5ed8557fff869fa371a6cc6bac12cdb748561b0bf1
+            variant: linux-aarch64
             asset: calculator-linux-arm64.tar.gz
     runs-on: ${{ matrix.runner }}
     steps:
@@ -69,10 +74,10 @@ jobs:
           $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
           if ($actual -ne $expected) { throw "Processing archive SHA-256 does not match the pinned digest." }
           Expand-Archive -LiteralPath $archive -DestinationPath $extract
-          $processingJava = Get-ChildItem -Path $extract -Filter "processing-java.exe" -Recurse -File | Select-Object -First 1
-          if ($null -eq $processingJava) { throw "Could not find processing-java.exe in the Processing archive." }
+          $processing = Get-ChildItem -Path $extract -Filter "processing.exe" -Recurse -File | Select-Object -First 1
+          if ($null -eq $processing) { throw "Could not find processing.exe in the Processing archive." }
 
-          & $processingJava.FullName "--sketch=$env:GITHUB_WORKSPACE" "--output=$output" --platform=windows --export
+          & $processing.FullName cli "--sketch=$env:GITHUB_WORKSPACE" "--output=$output" "--variant=${{ matrix.variant }}" --export
           if ($LASTEXITCODE -ne 0) { throw "Processing failed to export the Windows application." }
           $launcher = Join-Path $output "Calculator.exe"
           if (-not (Test-Path $launcher)) { throw "The exported Calculator.exe is missing." }
@@ -105,7 +110,7 @@ jobs:
             exit 1
           fi
 
-          "$processing_cli" --sketch="$GITHUB_WORKSPACE" --output="$output" --platform=macos --export
+          "$processing_cli" cli --sketch="$GITHUB_WORKSPACE" --output="$output" --variant="${{ matrix.variant }}" --export
           app="$output/Calculator.app"
           launcher="$app/Contents/MacOS/Calculator"
           if [[ ! -x "$launcher" ]]; then
@@ -196,14 +201,14 @@ jobs:
           curl --fail --location --retry 3 "$url" --output "$archive"
           printf '%s  %s\n' "$expected" "$archive" | sha256sum --check
           unzip -q "$archive" -d "$extract"
-          processing_java="$(find "$extract" -type f -name processing-java -print -quit)"
-          if [[ -z "$processing_java" ]]; then
-            echo "Could not find processing-java in the Linux archive." >&2
+          processing="$(find "$extract" -type f -name processing -print -quit)"
+          if [[ -z "$processing" ]]; then
+            echo "Could not find the Processing executable in the Linux archive." >&2
             exit 1
           fi
-          chmod +x "$processing_java"
+          chmod +x "$processing"
 
-          "$processing_java" --sketch="$GITHUB_WORKSPACE" --output="$output" --platform=linux --export
+          "$processing" cli --sketch="$GITHUB_WORKSPACE" --output="$output" --variant="${{ matrix.variant }}" --export
           launcher="$output/Calculator"
           if [[ ! -x "$launcher" ]]; then
             echo "The exported Linux Calculator launcher is missing or not executable." >&2
