@@ -17,6 +17,7 @@ A keyboard-driven desktop calculator built with Processing. Its interface follow
 1. Install Processing 4.5.8 (Java mode).
 2. Clone this repository into a folder named `Calculator` and open `Calculator.pde` in Processing.
 3. Keep the `fonts`, `images`, and `symbols` folders beside `Calculator.pde`, then click Run.
+
 ## Releases
 
 The [latest published release](https://github.com/theanasuddin/Calculator/releases/latest) is v1.0.0, with packages for Windows x64, Intel macOS, and Linux x64. Apple Silicon Macs can run the Intel build with Rosetta. Each release includes SHA-256 checksums.
@@ -30,12 +31,6 @@ The release workflow is configured to build these native packages for upcoming t
 | macOS | Apple Silicon (ARM64) | `calculator-macos-arm64.zip` |
 | Linux | x64 | `calculator-linux-x64.tar.gz` |
 | Linux | ARM64 | `calculator-linux-arm64.tar.gz` |
-
-Tagged releases require signing credentials in repository Actions secrets: `WINDOWS_SIGNING_PFX_BASE64` and `WINDOWS_SIGNING_PFX_PASSWORD` for Windows, plus `APPLE_CERTIFICATE_P12_BASE64`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, and `APPLE_TEAM_ID` for macOS signing and notarization. Never commit signing certificates or passwords.
-
-## Releases
-
-The [GitHub Releases](https://github.com/theanasuddin/Calculator/releases/latest) page has the published Windows x64, Intel macOS, and Linux x64 v1.0.0 packages. The release workflow now targets Windows x64, Intel and Apple Silicon macOS, and x64 and ARM64 Linux for upcoming releases. Each release includes SHA-256 checksums.
 
 Tagged releases require signing credentials in repository Actions secrets: `WINDOWS_SIGNING_PFX_BASE64` and `WINDOWS_SIGNING_PFX_PASSWORD` for Windows, plus `APPLE_CERTIFICATE_P12_BASE64`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, and `APPLE_TEAM_ID` for macOS signing and notarization. Never commit signing certificates or passwords.
 
