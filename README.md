@@ -18,6 +18,10 @@ A keyboard-driven desktop calculator built with Processing. Its interface follow
 2. Clone this repository into a folder named `Calculator` and open `Calculator.pde` in Processing.
 3. Keep the `fonts`, `images`, and `symbols` folders beside `Calculator.pde`, then click Run.
 
+## Releases
+
+Standalone builds for Windows 64-bit, Intel macOS, and Linux 64-bit are available on the [GitHub Releases](https://github.com/theanasuddin/Calculator/releases/latest) page. Apple Silicon Macs can run the Intel build with Rosetta. Each release includes SHA-256 checksums.
+
 ## Controls
 
 | Action | Mouse | Keyboard |

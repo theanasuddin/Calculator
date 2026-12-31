@@ -1,0 +1,157 @@
+name: Build desktop releases
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'Calculator.pde'
+      - 'CalculatorModel.java'
+      - 'README.md'
+      - 'fonts/**'
+      - 'images/**'
+      - 'symbols/**'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - asset: calculator-windows-x64.zip
+            runner: windows-latest
+            platform: windows
+          - asset: calculator-macos-intel.zip
+            runner: macos-15-intel
+            platform: macosx
+          - asset: calculator-linux-x64.tar.gz
+            runner: ubuntu-22.04
+            platform: linux
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Processing 3.5.4 and build for Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "processing.zip"
+          $extract = Join-Path $env:RUNNER_TEMP "processing"
+          $output = Join-Path $env:RUNNER_TEMP "Calculator"
+          $asset = Join-Path $env:RUNNER_TEMP "${{ matrix.asset }}"
+          $url = "https://sourceforge.net/projects/processing.mirror/files/processing-0270-3.5.4/processing-3.5.4-windows64.zip/download"
+
+          curl.exe --fail --location --retry 3 $url --output $archive
+          if ($LASTEXITCODE -ne 0) { throw "Could not download Processing 3.5.4." }
+          Expand-Archive -LiteralPath $archive -DestinationPath $extract
+          $processingJava = Get-ChildItem -Path $extract -Filter "processing-java.exe" -Recurse -File | Select-Object -First 1
+          if ($null -eq $processingJava) { throw "Could not find processing-java.exe in the Processing archive." }
+
+          & $processingJava.FullName "--sketch=$env:GITHUB_WORKSPACE" "--output=$output" --platform=windows --export
+          if ($LASTEXITCODE -ne 0) { throw "Processing failed to export the Windows application." }
+          if (-not (Test-Path (Join-Path $output "Calculator.exe"))) { throw "The exported Calculator.exe is missing." }
+          Compress-Archive -Path $output -DestinationPath $asset
+
+      - name: Download Processing 3.5.4 and build for macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/processing.zip"
+          extract="$RUNNER_TEMP/processing"
+          output="$RUNNER_TEMP/Calculator"
+          asset="$RUNNER_TEMP/${{ matrix.asset }}"
+          url="https://sourceforge.net/projects/processing.mirror/files/processing-0270-3.5.4/processing-3.5.4-macosx.zip/download"
+
+          mkdir -p "$extract"
+          curl --fail --location --retry 3 "$url" --output "$archive"
+          unzip -q "$archive" -d "$extract"
+          processing_java="$(find "$extract" -type f -path '*/Contents/MacOS/processing-java' -print -quit)"
+          if [[ -z "$processing_java" ]]; then
+            echo "Could not find Processing's command-line exporter in the macOS archive." >&2
+            exit 1
+          fi
+
+          "$processing_java" --sketch="$GITHUB_WORKSPACE" --output="$output" --platform=macosx --export
+          if [[ ! -d "$output/Calculator.app" ]]; then
+            echo "The exported Calculator.app is missing." >&2
+            exit 1
+          fi
+          ditto -c -k --sequesterRsrc --keepParent "$output/Calculator.app" "$asset"
+
+      - name: Download Processing 3.5.4 and build for Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/processing.tgz"
+          extract="$RUNNER_TEMP/processing"
+          output="$RUNNER_TEMP/Calculator"
+          asset="$RUNNER_TEMP/${{ matrix.asset }}"
+          url="https://sourceforge.net/projects/processing.mirror/files/processing-0270-3.5.4/processing-3.5.4-linux64.tgz/download"
+
+          mkdir -p "$extract"
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends xvfb libglu1-mesa libxi6 libxrender1 libxtst6
+          curl --fail --location --retry 3 "$url" --output "$archive"
+          tar -xzf "$archive" -C "$extract"
+          processing_java="$(find "$extract" -type f -name processing-java -print -quit)"
+          if [[ -z "$processing_java" ]]; then
+            echo "Could not find processing-java in the Linux archive." >&2
+            exit 1
+          fi
+          chmod +x "$processing_java"
+
+          xvfb-run --auto-servernum "$processing_java" --sketch="$GITHUB_WORKSPACE" --output="$output" --platform=linux --export
+          if [[ ! -x "$output/Calculator" ]]; then
+            echo "The exported Linux Calculator launcher is missing or not executable." >&2
+            exit 1
+          fi
+          tar -czf "$asset" -C "$RUNNER_TEMP" Calculator
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: calculator-${{ matrix.platform }}
+          path: ${{ runner.temp }}/${{ matrix.asset }}
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create checksums
+        run: |
+          set -euo pipefail
+          cd release-assets
+          sha256sum calculator-* > SHA256SUMS.txt
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Calculator ${{ github.ref_name }}
+          body: |
+            Standalone desktop builds of the Processing Calculator:
+
+            - Windows 64-bit: `calculator-windows-x64.zip`
+            - macOS Intel: `calculator-macos-intel.zip` (Apple Silicon requires Rosetta)
+            - Linux 64-bit: `calculator-linux-x64.tar.gz`
+
+            Extract the Windows or Linux archive and run the `Calculator` launcher inside it. Open `Calculator.app` from the macOS archive.
+            Verify downloads with `SHA256SUMS.txt`. The source code is also available below.
+          generate_release_notes: true
+          files: release-assets/*
+          fail_on_unmatched_files: true
