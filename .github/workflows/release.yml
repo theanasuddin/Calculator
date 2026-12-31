@@ -81,6 +81,14 @@ jobs:
             exit 1
           fi
 
+          # Processing 3.5.4's bundled JNA cannot load CoreServices on modern macOS.
+          curl --fail --location --retry 3 \
+            https://repo.maven.apache.org/maven2/net/java/dev/jna/jna/5.6.0/jna-5.6.0.jar \
+            --output "$java_root/jna.jar"
+          curl --fail --location --retry 3 \
+            https://repo.maven.apache.org/maven2/net/java/dev/jna/jna-platform/5.6.0/jna-platform-5.6.0.jar \
+            --output "$java_root/jna-platform.jar"
+
           classpath="$(find "$java_root" "$java_root/core/library" "$java_root/modes/java/mode" -maxdepth 1 -type f -name '*.jar' -print | paste -sd: -)"
           if [[ -z "$classpath" ]]; then
             echo "Could not locate Processing's Java libraries in the macOS archive." >&2
