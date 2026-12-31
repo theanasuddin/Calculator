@@ -1,200 +1,253 @@
-HashMap<String, PFont> fonts; //<>//
+import java.util.HashMap;
+
+CalculatorModel calculator;
+HashMap<String, PFont> fonts;
 color darkestGrey;
 color lightGrey;
 color white;
 color red;
-color colorOfDot;
-color colorOfEqual;
-color colorOfMinus;
-color colorOfMultiplication;
-color colorOfPlus;
-color colorOfDivision;
-
-int DELAY_IN_SECONDS = 1;
-
-int clickTimeOnDot, endTimeForDot, clickTimeOnPlusMinus, endTimeForPlusMinus, clickTimeOnEqual, endTimeForEqual;
-
+color footerGrey;
 PImage plusOrMinusDarkestGrey;
 PImage plusOrMinusRed;
-PImage plusOrMinus;
+
+final int CONTROL_NONE = 0;
+final int CONTROL_DOT = 1;
+final int CONTROL_SIGN = 2;
+final int CONTROL_EQUALS = 3;
+final int CONTROL_ADD = 4;
+final int CONTROL_SUBTRACT = 5;
+final int CONTROL_MULTIPLY = 6;
+final int CONTROL_DIVIDE = 7;
+
+int feedbackControl = CONTROL_NONE;
+int feedbackStartedAt;
+
+void settings() {
+  size(465, 620);
+}
 
 void setup() {
-  size(465, 620);
-  clickTimeOnDot = Integer.MIN_VALUE;
-  endTimeForDot = Integer.MIN_VALUE;
-
-  clickTimeOnPlusMinus = Integer.MIN_VALUE;
-  endTimeForPlusMinus = Integer.MIN_VALUE;
-
-  clickTimeOnEqual = Integer.MIN_VALUE;
-  endTimeForEqual = Integer.MIN_VALUE;
-
-  // loading custom fonts
+  calculator = new CalculatorModel();
   fonts = new HashMap<String, PFont>();
-  StringList fontFileNames = new StringList("OpenSans-Regular.ttf", "OpenSans-Bold.ttf", "OpenSans-Light.ttf", "OpenSans-Semibold.ttf");
-  StringList fontNames = new StringList("openSans", "openSansBold", "openSansLight", "openSansSemibold");
-  String fontFilesRootPath = "fonts/";
-  for (int counter = 0; counter < fontNames.size(); counter++) {
-    fonts.put(fontNames.get(counter), createFont(fontFilesRootPath + fontFileNames.get(counter), 32, true));
-  }
+  fonts.put("regular", createFont(sketchPath("fonts/OpenSans-Regular.ttf"), 32, true));
+  fonts.put("bold", createFont(sketchPath("fonts/OpenSans-Bold.ttf"), 32, true));
+  fonts.put("light", createFont(sketchPath("fonts/OpenSans-Light.ttf"), 32, true));
+  fonts.put("semibold", createFont(sketchPath("fonts/OpenSans-Semibold.ttf"), 32, true));
 
-  // all colors
   darkestGrey = #313131;
   lightGrey = #E6E7E6;
   white = #FFFFFF;
   red = #FF4D19;
-  colorOfDot = darkestGrey;
+  footerGrey = #CECACE;
 
-  // loading symbols
-  plusOrMinusDarkestGrey = loadImage("symbols/plus_or_minus_darkest_grey.png");
-  plusOrMinusRed = loadImage("symbols/plus_or_minus_red.png");
-  plusOrMinus = plusOrMinusDarkestGrey;
+  plusOrMinusDarkestGrey = loadImage(sketchPath("symbols/plus_or_minus_darkest_grey.png"));
+  plusOrMinusRed = loadImage(sketchPath("symbols/plus_or_minus_red.png"));
+  if (plusOrMinusDarkestGrey == null || plusOrMinusRed == null) {
+    throw new IllegalStateException("The calculator sign icons could not be loaded from the symbols folder.");
+  }
 }
 
 void draw() {
-  background(255);
-  drawRectangle(0, 563, 465, 57, #CECACE);
-  drawText("Clear", 15, 575, 25, fonts.get("openSansSemibold"), darkestGrey);
-  drawText("Clear All", 351, 575, 25, fonts.get("openSansSemibold"), darkestGrey);
-  drawRectangle(0, 313, 465, 250, lightGrey);
+  background(white);
+  drawDisplay();
+  drawOperatorPanel();
+  drawFooter();
+  updateCursor();
+}
 
-  // point
+void drawDisplay() {
+  fill(white);
   noStroke();
-  drawCircle(33, 465, 70, 70, white);
-  setColorOfDot();
-  drawCircle(65, 497, 7, 7, colorOfDot);
+  rect(0, 0, width, 226);
 
-  // plus or minus
-  drawCircle(362, 465, 70, 70, white);
-  setColorOfPlusMinus();
-  image(plusOrMinus, 376.4, 465.6);
+  String firstLine = calculator.getFirstLine();
+  drawFittedRightText(firstLine, width - 16, 116, 50, 23, fonts.get("regular"), darkestGrey, width - 32);
 
-  // common operator area
+  String secondOperator = calculator.getSecondOperator();
+  String secondOperand = calculator.getSecondOperand();
+  drawText(secondOperator, 17, 201, 48, fonts.get("regular"), darkestGrey, LEFT, BASELINE);
+  drawFittedRightText(secondOperand, width - 16, 201, 50, 23, fonts.get("regular"), darkestGrey, width - 110);
+
+  fill(red);
+  rect(0, 226, width, 87);
+  drawText("=", 16, 283, 48, fonts.get("light"), white, LEFT, BASELINE);
+  drawFittedRightText(calculator.getResultText(), width - 16, 283, 50, 21, fonts.get("bold"), white, width - 96);
+}
+
+void drawOperatorPanel() {
+  fill(lightGrey);
+  noStroke();
+  rect(0, 313, width, 250);
+
+  drawCircle(68, 500, 70, 70, white);
+  fill(isFeedbackActive(CONTROL_DOT) ? red : darkestGrey);
+  ellipseMode(CENTER);
+  ellipse(68, 500, 7, 7);
+
+  drawCircle(397, 500, 70, 70, white);
+  image(isFeedbackActive(CONTROL_SIGN) ? plusOrMinusRed : plusOrMinusDarkestGrey, 376, 466);
+
+  noFill();
   stroke(white);
   strokeWeight(39);
-  drawCircle(138 + (39 / 2), 345 + (39 / 2), 151, 151, lightGrey);
-
-  // operators
-  setColorOfEqual();
-  drawText("=", 210, 386, 80, fonts.get("openSansLight"), colorOfEqual);
-  drawText("−", 220, 330, 48, fonts.get("openSans"), colorOfMinus);
-  drawText("×", 295, 408, 48, fonts.get("openSans"), colorOfMultiplication);
-  drawText("+", 220, 482, 48, fonts.get("openSans"), colorOfPlus);
-  drawText("÷", 144, 408, 48, fonts.get("openSans"), colorOfDivision);
-
-  if (isMouseInsideCircle(33 + 35, 465 + 35, 35)) {
-    cursor(HAND);
-  } else if (isMouseInsideCircle(362 + 35, 465 + 35, 35)) {
-    cursor(HAND);
-  } else if (isMouseInsideRectangle(213, 431, 38, 23)) {
-    cursor(HAND);
-  } else if (isMouseInsideRectangle(220, 352, 26, 26)) {
-    cursor(HAND);
-  } else if (isMouseInsideRectangle(295, 430, 26, 26)) {
-    cursor(HAND);
-  } else if (isMouseInsideRectangle(220, 504, 26, 26)) {
-    cursor(HAND);
-  } else if (isMouseInsideRectangle(144, 430, 26, 26)) {
-    cursor(HAND);
-  }
-  // in normal cases, cursor is always of type 'ARROW'
-  else {
-    cursor(ARROW);
-  }
-}
-
-void drawRectangle(float positionX, float positionY, float width, float height, color fill) {
+  ellipseMode(CENTER);
+  ellipse(233, 440, 151, 151);
   noStroke();
-  fill(fill);
-  rect(positionX, positionY, width, height);
+  drawCircle(233, 440, 112, 112, lightGrey);
+
+  drawText("−", 233, 363, 45, fonts.get("regular"), darkestGrey, CENTER, CENTER);
+  drawText("×", 309, 440, 45, fonts.get("regular"), darkestGrey, CENTER, CENTER);
+  drawText("+", 233, 517, 45, fonts.get("regular"), darkestGrey, CENTER, CENTER);
+  drawText("÷", 157, 440, 45, fonts.get("regular"), darkestGrey, CENTER, CENTER);
+  drawText("=", 233, 440, 68, fonts.get("light"), isFeedbackActive(CONTROL_EQUALS) ? red : darkestGrey, CENTER, CENTER);
 }
 
-void drawText(String text, float positionX, float positionY, float fontSize, PFont font, color fill) {
+void drawFooter() {
+  fill(footerGrey);
+  noStroke();
+  rect(0, 563, width, 57);
+  drawText("Clear", 15, 600, 25, fonts.get("semibold"), darkestGrey, LEFT, BASELINE);
+  drawText("Clear All", width - 15, 600, 25, fonts.get("semibold"), darkestGrey, RIGHT, BASELINE);
+}
+
+void drawText(String value, float x, float y, float size, PFont font, color fillColor, int horizontalAlign, int verticalAlign) {
   textFont(font);
-  textSize(fontSize);
-  textAlign(LEFT, TOP);
-  fill(fill);
-  text(text, positionX, positionY);
+  textSize(size);
+  textAlign(horizontalAlign, verticalAlign);
+  fill(fillColor);
+  text(value, x, y);
 }
 
-void drawCircle(float coordinateX, float coordinateY, float width, float height, color fill) {
-  ellipseMode(CORNER);
-  fill(fill);
-  ellipse(coordinateX, coordinateY, width, height);
-}
-
-private boolean isMouseInsideCircle (float coordinateX, float coordinateY, int radius) {
-  float distance = sqrt(pow((mouseX - coordinateX), 2) + pow((mouseY - coordinateY), 2));
-  return distance <= radius ? true : false;
-}
-
-private boolean isMouseInsideRectangle (float coordinateX, float coordinateY, float width, float height) {
-  if (mouseX >= coordinateX && mouseX <= (coordinateX + width) && mouseY >= coordinateY && mouseY <= (coordinateY + height)) {
-    return true;
-  } else {
-    return false;
+void drawFittedRightText(String value, float x, float y, float preferredSize, float minimumSize, PFont font, color fillColor, float maxWidth) {
+  String fitted = value == null ? "" : value;
+  textFont(font);
+  float size = preferredSize;
+  textSize(size);
+  while (size > minimumSize && textWidth(fitted) > maxWidth) {
+    size -= 1;
+    textSize(size);
   }
+  if (textWidth(fitted) > maxWidth) {
+    String suffix = fitted;
+    while (suffix.length() > 1 && textWidth("…" + suffix) > maxWidth) {
+      suffix = suffix.substring(1);
+    }
+    fitted = "…" + suffix;
+  }
+  textSize(size);
+  textAlign(RIGHT, BASELINE);
+  fill(fillColor);
+  text(fitted, x, y);
+}
+
+void drawCircle(float centerX, float centerY, float circleWidth, float circleHeight, color fillColor) {
+  ellipseMode(CENTER);
+  noStroke();
+  fill(fillColor);
+  ellipse(centerX, centerY, circleWidth, circleHeight);
+}
+
+boolean isFeedbackActive(int control) {
+  return feedbackControl == control && millis() - feedbackStartedAt < 300;
+}
+
+void showFeedback(int control) {
+  feedbackControl = control;
+  feedbackStartedAt = millis();
+}
+
+boolean isMouseInsideCircle(float centerX, float centerY, float radius) {
+  return dist(mouseX, mouseY, centerX, centerY) <= radius;
+}
+
+int getControlUnderPointer() {
+  if (isMouseInsideCircle(68, 500, 35)) {
+    return CONTROL_DOT;
+  }
+  if (isMouseInsideCircle(397, 500, 35)) {
+    return CONTROL_SIGN;
+  }
+  if (isMouseInsideCircle(233, 440, 38)) {
+    return CONTROL_EQUALS;
+  }
+  if (isMouseInsideCircle(233, 363, 25)) {
+    return CONTROL_SUBTRACT;
+  }
+  if (isMouseInsideCircle(309, 440, 25)) {
+    return CONTROL_MULTIPLY;
+  }
+  if (isMouseInsideCircle(233, 517, 25)) {
+    return CONTROL_ADD;
+  }
+  if (isMouseInsideCircle(157, 440, 25)) {
+    return CONTROL_DIVIDE;
+  }
+  return CONTROL_NONE;
+}
+
+void updateCursor() {
+  boolean overFooterAction = mouseY >= 563 && mouseY <= height
+    && (mouseX <= 180 || mouseX >= width - 180);
+  cursor(getControlUnderPointer() != CONTROL_NONE || overFooterAction ? HAND : ARROW);
 }
 
 void mousePressed() {
-  // when pressed on dot
-  if (isMouseInsideCircle(33 + 35, 465 + 35, 35)) {
-    clickTimeOnDot = second();
-    endTimeForDot = getEndTime(clickTimeOnDot);
-  }
-
-  // when pressed on plus or minus
-  if (isMouseInsideCircle(362 + 35, 465 + 35, 35)) {
-    clickTimeOnPlusMinus = second();
-    endTimeForPlusMinus = getEndTime(clickTimeOnPlusMinus);
-  }
-
-  // when pressed on equal
-  if (isMouseInsideRectangle(213, 431, 38, 23)) {
-    clickTimeOnEqual = second();
-    endTimeForEqual = getEndTime(clickTimeOnEqual);
+  int control = getControlUnderPointer();
+  if (control == CONTROL_DOT) {
+    calculator.inputDecimal();
+    showFeedback(control);
+  } else if (control == CONTROL_SIGN) {
+    calculator.toggleSign();
+    showFeedback(control);
+  } else if (control == CONTROL_EQUALS) {
+    calculator.pressEquals();
+    showFeedback(control);
+  } else if (control == CONTROL_ADD) {
+    calculator.inputOperator('+');
+  } else if (control == CONTROL_SUBTRACT) {
+    calculator.inputOperator('-');
+  } else if (control == CONTROL_MULTIPLY) {
+    calculator.inputOperator('*');
+  } else if (control == CONTROL_DIVIDE) {
+    calculator.inputOperator('/');
+  } else if (mouseY >= 563 && mouseY <= height && mouseX <= 180) {
+    calculator.clearEntry();
+  } else if (mouseY >= 563 && mouseY <= height && mouseX >= width - 180) {
+    calculator.clearAll();
   }
 }
 
-private void setColorOfDot() {
-  if (clickTimeOnDot >= 0) {
-    if (second() != endTimeForDot) {
-      colorOfDot = red;
-    } else {
-      colorOfDot = darkestGrey;
-      clickTimeOnDot = Integer.MIN_VALUE;
+void keyPressed() {
+  if (key == CODED) {
+    if (keyCode == BACKSPACE || keyCode == DELETE) {
+      calculator.clearEntry();
+    } else if (keyCode == ESC) {
+      key = 0;
+      calculator.clearAll();
     }
-  }
-}
-
-private void setColorOfEqual() {
-  if (clickTimeOnEqual >= 0) {
-    if (second() != endTimeForEqual) {
-      colorOfEqual = red;
-    } else {
-      colorOfEqual = darkestGrey;
-      clickTimeOnEqual = Integer.MIN_VALUE;
-    }
-  }
-}
-
-private void setColorOfPlusMinus() {
-  if (clickTimeOnPlusMinus >= 0) {
-    if (second() != endTimeForPlusMinus) {
-      plusOrMinus = plusOrMinusRed;
-    } else {
-      plusOrMinus = plusOrMinusDarkestGrey;
-      clickTimeOnPlusMinus = Integer.MIN_VALUE;
-    }
-  }
-}
-
-private int getEndTime(int clickTime) {
-  int endTime = clickTime + DELAY_IN_SECONDS;
-  if (endTime > 59) {
-    int remainder = endTime % 59;
-    endTime = remainder - 1;
+    return;
   }
 
-  return endTime;
+  if (key >= '0' && key <= '9') {
+    calculator.inputDigit(key);
+  } else if (key == '.' || key == ',') {
+    calculator.inputDecimal();
+  } else if (key == '+' || key == '-' || key == '−') {
+    calculator.inputOperator(key == '+' ? '+' : '-');
+  } else if (key == '*' || key == 'x' || key == 'X' || key == '×') {
+    calculator.inputOperator('*');
+  } else if (key == '/' || key == '÷') {
+    calculator.inputOperator('/');
+  } else if (key == '=' || key == ENTER || key == RETURN) {
+    calculator.pressEquals();
+    showFeedback(CONTROL_EQUALS);
+  } else if (key == 'n' || key == 'N') {
+    calculator.toggleSign();
+  } else if (key == 'c' || key == 'C') {
+    calculator.clearEntry();
+  } else if (key == 'a' || key == 'A') {
+    calculator.clearAll();
+  } else if (key == BACKSPACE || key == DELETE) {
+    calculator.clearEntry();
+  }
 }

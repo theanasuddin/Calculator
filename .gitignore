@@ -1,0 +1,7 @@
+*.class
+/build/
+/out/
+/application.windows*/
+/application.macosx*/
+/application.linux*/
+.DS_Store
