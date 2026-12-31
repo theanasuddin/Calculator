@@ -118,27 +118,13 @@ jobs:
             exit 1
           fi
 
-          properties="$RUNNER_TEMP/processing-properties.log"
-          JAVA_TOOL_OPTIONS="-XshowSettings:properties" "$processing_cli" cli --help >"$properties" 2>&1
-          resources_dir="$(sed -n 's/^[[:space:]]*compose.application.resources.dir = //p' "$properties" | head -n 1)"
-          java_home="$(sed -n 's/^[[:space:]]*java.home = //p' "$properties" | head -n 1)"
-          if [[ -z "$resources_dir" || -z "$java_home" ]]; then
-            echo "Could not find Processing's Java runtime resource paths." >&2
-            cat "$properties"
+          resources_dir="$processing_app/Contents/app/resources"
+          jdk_dir="$resources_dir/jdk"
+          if [[ ! -d "$jdk_dir" ]]; then
+            echo "Could not locate Processing's bundled JDK." >&2
             exit 1
           fi
-          jdk_root="$java_home"
-          while [[ "$jdk_root" != "/" && "$(basename "$jdk_root")" != jdk-* ]]; do
-            jdk_root="$(dirname "$jdk_root")"
-          done
-          if [[ "$(basename "$jdk_root")" != jdk-* || ! -d "$resources_dir" ]]; then
-            echo "Could not locate the bundled JDK or Processing resources directory." >&2
-            exit 1
-          fi
-          jdk_alias="$resources_dir/$(basename "$jdk_root")"
-          if [[ ! -d "$jdk_alias" ]]; then
-            ln -s "$jdk_root" "$jdk_alias"
-          fi
+          cp -R "$jdk_dir" "$resources_dir/jdk-processing"
 
           "$processing_cli" cli --sketch="$GITHUB_WORKSPACE" --output="$output" --variant="${{ matrix.variant }}" --export
           app="$output/Calculator.app"
