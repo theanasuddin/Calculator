@@ -61,17 +61,17 @@ void drawDisplay() {
   rect(0, 0, width, 226);
 
   String firstLine = calculator.getFirstLine();
-  drawFittedRightText(firstLine, width - 16, 116, 50, 23, fonts.get("regular"), darkestGrey, width - 32);
+  drawFittedRightText(firstLine, width - 16, 115, 51.5, 23, fonts.get("regular"), darkestGrey, width - 32);
 
   String secondOperator = calculator.getSecondOperator();
   String secondOperand = calculator.getSecondOperand();
-  drawText(secondOperator, 17, 201, 48, fonts.get("regular"), darkestGrey, LEFT, BASELINE);
-  drawFittedRightText(secondOperand, width - 16, 201, 50, 23, fonts.get("regular"), darkestGrey, width - 110);
+  drawText(secondOperator, 15, 202, 52, fonts.get("regular"), darkestGrey, LEFT, BASELINE);
+  drawFittedRightText(secondOperand, width - 16, 202, 51.5, 23, fonts.get("regular"), darkestGrey, width - 110);
 
   fill(red);
   rect(0, 226, width, 87);
-  drawText("=", 16, 283, 48, fonts.get("light"), white, LEFT, BASELINE);
-  drawFittedRightText(calculator.getResultText(), width - 16, 283, 50, 21, fonts.get("bold"), white, width - 96);
+  drawText("=", 15, 291, 55, fonts.get("regular"), white, LEFT, BASELINE);
+  drawFittedRightText(calculator.getResultText(), width - 16, 290, 51.5, 21, fonts.get("bold"), white, width - 96);
 }
 
 void drawOperatorPanel() {
@@ -95,19 +95,19 @@ void drawOperatorPanel() {
   noStroke();
   drawCircle(233, 440, 112, 112, lightGrey);
 
-  drawText("−", 233, 363, 45, fonts.get("regular"), darkestGrey, CENTER, CENTER);
-  drawText("×", 309, 440, 45, fonts.get("regular"), darkestGrey, CENTER, CENTER);
-  drawText("+", 233, 517, 45, fonts.get("regular"), darkestGrey, CENTER, CENTER);
-  drawText("÷", 157, 440, 45, fonts.get("regular"), darkestGrey, CENTER, CENTER);
-  drawText("=", 233, 440, 68, fonts.get("light"), isFeedbackActive(CONTROL_EQUALS) ? red : darkestGrey, CENTER, CENTER);
+  drawText("−", 233, 381, 48, fonts.get("semibold"), darkestGrey, CENTER, BASELINE);
+  drawText("×", 309, 459, 48, fonts.get("semibold"), darkestGrey, CENTER, BASELINE);
+  drawText("+", 233, 533, 48, fonts.get("semibold"), darkestGrey, CENTER, BASELINE);
+  drawText("÷", 157, 459, 48, fonts.get("semibold"), darkestGrey, CENTER, BASELINE);
+  drawText("=", 233, 472, 80, fonts.get("light"), isFeedbackActive(CONTROL_EQUALS) ? red : darkestGrey, CENTER, BASELINE);
 }
 
 void drawFooter() {
   fill(footerGrey);
   noStroke();
   rect(0, 563, width, 57);
-  drawText("Clear", 15, 600, 25, fonts.get("semibold"), darkestGrey, LEFT, BASELINE);
-  drawText("Clear All", width - 15, 600, 25, fonts.get("semibold"), darkestGrey, RIGHT, BASELINE);
+  drawText("Clear", 15, 602, 25, fonts.get("semibold"), darkestGrey, LEFT, BASELINE);
+  drawText("Clear All", width - 15, 602, 25, fonts.get("semibold"), darkestGrey, RIGHT, BASELINE);
 }
 
 void drawText(String value, float x, float y, float size, PFont font, color fillColor, int horizontalAlign, int verticalAlign) {
@@ -167,7 +167,7 @@ int getControlUnderPointer() {
   if (isMouseInsideCircle(397, 500, 35)) {
     return CONTROL_SIGN;
   }
-  if (isMouseInsideCircle(233, 440, 38)) {
+  if (isMouseInsideCircle(233, 440, 56)) {
     return CONTROL_EQUALS;
   }
   if (isMouseInsideCircle(233, 363, 25)) {
