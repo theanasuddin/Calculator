@@ -72,13 +72,22 @@ jobs:
           mkdir -p "$extract"
           curl --fail --location --retry 3 "$url" --output "$archive"
           unzip -q "$archive" -d "$extract"
-          processing_java="$(find "$extract" -type f -path '*/Contents/MacOS/processing-java' -print -quit)"
-          if [[ -z "$processing_java" ]]; then
-            echo "Could not find Processing's command-line exporter in the macOS archive." >&2
+          processing_app="$(find "$extract" -type d -name Processing.app -print -quit)"
+          java_root="$processing_app/Contents/Java"
+          jdk_root="$(find "$processing_app/Contents/PlugIns" -mindepth 1 -maxdepth 1 -type d -name '*.jdk' -print -quit)"
+          java_bin="$jdk_root/Contents/Home/jre/bin/java"
+          if [[ -z "$processing_app" || ! -x "$java_bin" ]]; then
+            echo "Could not locate Processing's bundled Java runtime in the macOS archive." >&2
             exit 1
           fi
 
-          "$processing_java" --sketch="$GITHUB_WORKSPACE" --output="$output" --platform=macosx --export
+          classpath="$(find "$java_root" "$java_root/core/library" "$java_root/modes/java/mode" -maxdepth 1 -type f -name '*.jar' -print | paste -sd: -)"
+          if [[ -z "$classpath" ]]; then
+            echo "Could not locate Processing's Java libraries in the macOS archive." >&2
+            exit 1
+          fi
+          "$java_bin" -Djna.nosys=true -cp "$classpath" processing.mode.java.Commander \
+            --sketch="$GITHUB_WORKSPACE" --output="$output" --platform=macosx --export
           if [[ ! -d "$output/Calculator.app" ]]; then
             echo "The exported Calculator.app is missing." >&2
             exit 1
