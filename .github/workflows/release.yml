@@ -86,11 +86,15 @@ jobs:
           }
           if (-not (Test-Path $launcher)) { throw "The exported Calculator.exe is missing." }
 
-          $process = Start-Process -FilePath $launcher -WorkingDirectory $output -PassThru
+          $javaBefore = @(Get-CimInstance Win32_Process -Filter "Name = 'java.exe' OR Name = 'javaw.exe'" | Select-Object -ExpandProperty ProcessId)
+          Start-Process -FilePath $launcher -WorkingDirectory $output
           Start-Sleep -Seconds 8
-          $process.Refresh()
-          if ($process.HasExited) { throw "The Windows GUI smoke test exited with code $($process.ExitCode)." }
-          Stop-Process -Id $process.Id -Force
+          $javaAfter = @(Get-CimInstance Win32_Process -Filter "Name = 'java.exe' OR Name = 'javaw.exe'" |
+            Where-Object { $javaBefore -notcontains $_.ProcessId })
+          if (-not $javaAfter) { throw "The Windows GUI smoke test did not leave a Java process running." }
+          foreach ($javaProcess in $javaAfter) {
+            Stop-Process -Id $javaProcess.ProcessId -Force
+          }
 
       - name: Download and verify Processing 4.5.8 for macOS
         if: runner.os == 'macOS'
@@ -115,7 +119,7 @@ jobs:
           fi
 
           properties="$RUNNER_TEMP/processing-properties.log"
-          JAVA_TOOL_OPTIONS="-XshowSettings:properties" "$processing_cli" --version >"$properties" 2>&1
+          JAVA_TOOL_OPTIONS="-XshowSettings:properties" "$processing_cli" cli --help >"$properties" 2>&1
           resources_dir="$(sed -n 's/^[[:space:]]*compose.application.resources.dir = //p' "$properties" | head -n 1)"
           java_home="$(sed -n 's/^[[:space:]]*java.home = //p' "$properties" | head -n 1)"
           if [[ -z "$resources_dir" || -z "$java_home" ]]; then
