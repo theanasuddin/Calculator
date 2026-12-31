@@ -80,6 +80,10 @@ jobs:
           & $processing.FullName cli "--sketch=$env:GITHUB_WORKSPACE" "--output=$output" "--variant=${{ matrix.variant }}" --export
           if ($LASTEXITCODE -ne 0) { throw "Processing failed to export the Windows application." }
           $launcher = Join-Path $output "Calculator.exe"
+          $deadline = (Get-Date).AddMinutes(3)
+          while (-not (Test-Path $launcher) -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 2
+          }
           if (-not (Test-Path $launcher)) { throw "The exported Calculator.exe is missing." }
 
           $process = Start-Process -FilePath $launcher -WorkingDirectory $output -PassThru
@@ -108,6 +112,28 @@ jobs:
           if [[ -z "$processing_app" || ! -x "$processing_cli" ]]; then
             echo "Could not locate Processing's macOS command-line launcher." >&2
             exit 1
+          fi
+
+          properties="$RUNNER_TEMP/processing-properties.log"
+          JAVA_TOOL_OPTIONS="-XshowSettings:properties" "$processing_cli" --version >"$properties" 2>&1
+          resources_dir="$(sed -n 's/^[[:space:]]*compose.application.resources.dir = //p' "$properties" | head -n 1)"
+          java_home="$(sed -n 's/^[[:space:]]*java.home = //p' "$properties" | head -n 1)"
+          if [[ -z "$resources_dir" || -z "$java_home" ]]; then
+            echo "Could not find Processing's Java runtime resource paths." >&2
+            cat "$properties"
+            exit 1
+          fi
+          jdk_root="$java_home"
+          while [[ "$jdk_root" != "/" && "$(basename "$jdk_root")" != jdk-* ]]; do
+            jdk_root="$(dirname "$jdk_root")"
+          done
+          if [[ "$(basename "$jdk_root")" != jdk-* || ! -d "$resources_dir" ]]; then
+            echo "Could not locate the bundled JDK or Processing resources directory." >&2
+            exit 1
+          fi
+          jdk_alias="$resources_dir/$(basename "$jdk_root")"
+          if [[ ! -d "$jdk_alias" ]]; then
+            ln -s "$jdk_root" "$jdk_alias"
           fi
 
           "$processing_cli" cli --sketch="$GITHUB_WORKSPACE" --output="$output" --variant="${{ matrix.variant }}" --export
@@ -201,7 +227,7 @@ jobs:
           curl --fail --location --retry 3 "$url" --output "$archive"
           printf '%s  %s\n' "$expected" "$archive" | sha256sum --check
           unzip -q "$archive" -d "$extract"
-          processing="$(find "$extract" -type f -name processing -print -quit)"
+          processing="$(find "$extract" \( -type f -o -type l \) -iname processing -print -quit)"
           if [[ -z "$processing" ]]; then
             echo "Could not find the Processing executable in the Linux archive." >&2
             exit 1
