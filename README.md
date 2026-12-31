@@ -33,6 +33,12 @@ The release workflow is configured to build these native packages for upcoming t
 
 Tagged releases require signing credentials in repository Actions secrets: `WINDOWS_SIGNING_PFX_BASE64` and `WINDOWS_SIGNING_PFX_PASSWORD` for Windows, plus `APPLE_CERTIFICATE_P12_BASE64`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, and `APPLE_TEAM_ID` for macOS signing and notarization. Never commit signing certificates or passwords.
 
+## Releases
+
+The [GitHub Releases](https://github.com/theanasuddin/Calculator/releases/latest) page has the published Windows x64, Intel macOS, and Linux x64 v1.0.0 packages. The release workflow now targets Windows x64, Intel and Apple Silicon macOS, and x64 and ARM64 Linux for upcoming releases. Each release includes SHA-256 checksums.
+
+Tagged releases require signing credentials in repository Actions secrets: `WINDOWS_SIGNING_PFX_BASE64` and `WINDOWS_SIGNING_PFX_PASSWORD` for Windows, plus `APPLE_CERTIFICATE_P12_BASE64`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, and `APPLE_TEAM_ID` for macOS signing and notarization. Never commit signing certificates or passwords.
+
 ## Controls
 
 | Action | Mouse | Keyboard |
