@@ -34,6 +34,12 @@ void setup() {
   fonts.put("light", createFont(sketchPath("fonts/OpenSans-Light.ttf"), 32, true));
   fonts.put("semibold", createFont(sketchPath("fonts/OpenSans-Semibold.ttf"), 32, true));
 
+  PImage appIcon = loadImage(sketchPath("images/calculator-icon.png"));
+  if (appIcon == null) {
+    throw new IllegalStateException("The calculator app icon could not be loaded from the images folder.");
+  }
+  surface.setIcon(appIcon);
+
   darkestGrey = #313131;
   lightGrey = #E6E7E6;
   white = #FFFFFF;

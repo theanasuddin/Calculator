@@ -10,12 +10,13 @@ A keyboard-driven desktop calculator built with Processing. Its interface follow
 - Decimal input, sign toggle, grouped thousands, repeated equals, and separate current-entry and full-expression clearing.
 - Division-by-zero handling and display fitting for long expressions and large or small results.
 - Mouse controls for the operations shown in the mockup, with digits entered from the keyboard.
+- A custom calculator icon for the application window.
 
 ## Run
 
 1. Install Processing 3.5.4 (Java mode).
 2. Clone this repository into a folder named `Calculator` and open `Calculator.pde` in Processing.
-3. Keep the `fonts` and `symbols` folders beside `Calculator.pde`, then click Run.
+3. Keep the `fonts`, `images`, and `symbols` folders beside `Calculator.pde`, then click Run.
 
 ## Controls
 
