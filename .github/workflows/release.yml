@@ -20,104 +20,182 @@ permissions:
 
 jobs:
   build:
+    # The upstream digest also pins Processing's bundled JNA and Java runtime.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - asset: calculator-windows-x64.zip
+          - artifact: windows-x64
             runner: windows-latest
-            platform: windows
-          - asset: calculator-macos-intel.zip
+            archive: processing-4.5.8-windows-x64-portable.zip
+            sha256: 4c65a4aa533df51b708f07554109da5e9843c86da3e5bfbe959f87bd8c983740
+            asset: calculator-windows-x64.zip
+          - artifact: macos-x64
             runner: macos-15-intel
-            platform: macosx
-          - asset: calculator-linux-x64.tar.gz
-            runner: ubuntu-22.04
-            platform: linux
+            archive: processing-4.5.8-macos-x64-portable.zip
+            sha256: b58eb0ca494f15e1e7f7202172de761569dc039fc686104c740b5b22985aff23
+            asset: calculator-macos-x64.zip
+          - artifact: macos-arm64
+            runner: macos-15
+            archive: processing-4.5.8-macos-aarch64-portable.zip
+            sha256: 59a8468fb7dead037b55aa72040320b691ca35317657cefc56a7bd40544428f6
+            asset: calculator-macos-arm64.zip
+          - artifact: linux-x64
+            runner: ubuntu-24.04
+            archive: processing-4.5.8-linux-x64-portable.zip
+            sha256: 99929eeaee26bdfb477b8e2fbbb643be1ca862c3a39d0931c8591125fbadc6ec
+            asset: calculator-linux-x64.tar.gz
+          - artifact: linux-arm64
+            runner: ubuntu-24.04-arm
+            archive: processing-4.5.8-linux-aarch64-portable.zip
+            sha256: 8c04fc4a83f570b9e51ffc5ed8557fff869fa371a6cc6bac12cdb748561b0bf1
+            asset: calculator-linux-arm64.tar.gz
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Download Processing 3.5.4 and build for Windows
+      - name: Download and verify Processing 4.5.8 for Windows
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $archive = Join-Path $env:RUNNER_TEMP "processing.zip"
+          $archive = Join-Path $env:RUNNER_TEMP "${{ matrix.archive }}"
           $extract = Join-Path $env:RUNNER_TEMP "processing"
           $output = Join-Path $env:RUNNER_TEMP "Calculator"
-          $asset = Join-Path $env:RUNNER_TEMP "${{ matrix.asset }}"
-          $url = "https://sourceforge.net/projects/processing.mirror/files/processing-0270-3.5.4/processing-3.5.4-windows64.zip/download"
+          $url = "https://github.com/processing/processing4/releases/download/processing-1436-4.5.8/${{ matrix.archive }}"
+          $expected = "${{ matrix.sha256 }}"
 
           curl.exe --fail --location --retry 3 $url --output $archive
-          if ($LASTEXITCODE -ne 0) { throw "Could not download Processing 3.5.4." }
+          if ($LASTEXITCODE -ne 0) { throw "Could not download Processing 4.5.8." }
+          $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "Processing archive SHA-256 does not match the pinned digest." }
           Expand-Archive -LiteralPath $archive -DestinationPath $extract
           $processingJava = Get-ChildItem -Path $extract -Filter "processing-java.exe" -Recurse -File | Select-Object -First 1
           if ($null -eq $processingJava) { throw "Could not find processing-java.exe in the Processing archive." }
 
           & $processingJava.FullName "--sketch=$env:GITHUB_WORKSPACE" "--output=$output" --platform=windows --export
           if ($LASTEXITCODE -ne 0) { throw "Processing failed to export the Windows application." }
-          if (-not (Test-Path (Join-Path $output "Calculator.exe"))) { throw "The exported Calculator.exe is missing." }
-          Compress-Archive -Path $output -DestinationPath $asset
+          $launcher = Join-Path $output "Calculator.exe"
+          if (-not (Test-Path $launcher)) { throw "The exported Calculator.exe is missing." }
 
-      - name: Download Processing 3.5.4 and build for macOS
+          $process = Start-Process -FilePath $launcher -WorkingDirectory $output -PassThru
+          Start-Sleep -Seconds 8
+          $process.Refresh()
+          if ($process.HasExited) { throw "The Windows GUI smoke test exited with code $($process.ExitCode)." }
+          Stop-Process -Id $process.Id -Force
+
+      - name: Download and verify Processing 4.5.8 for macOS
         if: runner.os == 'macOS'
         shell: bash
         run: |
           set -euo pipefail
-          archive="$RUNNER_TEMP/processing.zip"
+          archive="$RUNNER_TEMP/${{ matrix.archive }}"
           extract="$RUNNER_TEMP/processing"
           output="$RUNNER_TEMP/Calculator"
-          asset="$RUNNER_TEMP/${{ matrix.asset }}"
-          url="https://sourceforge.net/projects/processing.mirror/files/processing-0270-3.5.4/processing-3.5.4-macosx.zip/download"
+          url="https://github.com/processing/processing4/releases/download/processing-1436-4.5.8/${{ matrix.archive }}"
+          expected="${{ matrix.sha256 }}"
 
           mkdir -p "$extract"
           curl --fail --location --retry 3 "$url" --output "$archive"
+          printf '%s  %s\n' "$expected" "$archive" | shasum -a 256 --check
           unzip -q "$archive" -d "$extract"
           processing_app="$(find "$extract" -type d -name Processing.app -print -quit)"
-          java_root="$processing_app/Contents/Java"
-          jdk_root="$(find "$processing_app/Contents/PlugIns" -mindepth 1 -maxdepth 1 -type d -name '*.jdk' -print -quit)"
-          java_bin="$jdk_root/Contents/Home/jre/bin/java"
-          if [[ -z "$processing_app" || ! -x "$java_bin" ]]; then
-            echo "Could not locate Processing's bundled Java runtime in the macOS archive." >&2
+          processing_cli="$processing_app/Contents/MacOS/Processing"
+          if [[ -z "$processing_app" || ! -x "$processing_cli" ]]; then
+            echo "Could not locate Processing's macOS command-line launcher." >&2
             exit 1
           fi
 
-          # Processing 3.5.4's bundled JNA cannot load CoreServices on modern macOS.
-          curl --fail --location --retry 3 \
-            https://repo.maven.apache.org/maven2/net/java/dev/jna/jna/5.6.0/jna-5.6.0.jar \
-            --output "$java_root/jna.jar"
-          curl --fail --location --retry 3 \
-            https://repo.maven.apache.org/maven2/net/java/dev/jna/jna-platform/5.6.0/jna-platform-5.6.0.jar \
-            --output "$java_root/jna-platform.jar"
-
-          classpath="$(find "$java_root" "$java_root/core/library" "$java_root/modes/java/mode" -maxdepth 1 -type f -name '*.jar' -print | paste -sd: -)"
-          if [[ -z "$classpath" ]]; then
-            echo "Could not locate Processing's Java libraries in the macOS archive." >&2
+          "$processing_cli" --sketch="$GITHUB_WORKSPACE" --output="$output" --platform=macos --export
+          app="$output/Calculator.app"
+          launcher="$app/Contents/MacOS/Calculator"
+          if [[ ! -x "$launcher" ]]; then
+            echo "The exported Calculator.app launcher is missing." >&2
             exit 1
           fi
-          "$java_bin" -Djna.nosys=true -cp "$classpath" processing.mode.java.Commander \
-            --sketch="$GITHUB_WORKSPACE" --output="$output" --platform=macosx --export
-          if [[ ! -d "$output/Calculator.app" ]]; then
-            echo "The exported Calculator.app is missing." >&2
+
+          "$launcher" >"$RUNNER_TEMP/calculator-smoke.log" 2>&1 &
+          app_pid=$!
+          sleep 8
+          if ! kill -0 "$app_pid" 2>/dev/null; then
+            set +e
+            wait "$app_pid"
+            status=$?
+            set -e
+            cat "$RUNNER_TEMP/calculator-smoke.log"
+            echo "The macOS GUI smoke test exited with code $status." >&2
             exit 1
           fi
-          ditto -c -k --sequesterRsrc --keepParent "$output/Calculator.app" "$asset"
+          kill -TERM "$app_pid"
+          wait "$app_pid" 2>/dev/null || true
 
-      - name: Download Processing 3.5.4 and build for Linux
+      - name: Sign and notarize macOS application
+        if: runner.os == 'macOS' && startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          for name in APPLE_CERTIFICATE_P12_BASE64 APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            if [[ -z "${!name}" ]]; then
+              echo "Missing required GitHub Actions secret: $name" >&2
+              exit 1
+            fi
+          done
+
+          app="$RUNNER_TEMP/Calculator/Calculator.app"
+          certificate="$RUNNER_TEMP/developer-id.p12"
+          keychain="$RUNNER_TEMP/calculator-signing.keychain-db"
+          submission="$RUNNER_TEMP/calculator-notary.zip"
+          keychain_password="$(openssl rand -hex 16)"
+          cleanup() {
+            security delete-keychain "$keychain" >/dev/null 2>&1 || true
+            rm -f "$certificate" "$submission"
+          }
+          trap cleanup EXIT
+
+          printf '%s' "$APPLE_CERTIFICATE_P12_BASE64" | base64 --decode > "$certificate"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$certificate" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain"
+          security list-keychains -d user -s "$keychain"
+
+          codesign --force --deep --options runtime --timestamp --keychain "$keychain" --sign "$APPLE_SIGNING_IDENTITY" "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$submission"
+          xcrun notarytool submit "$submission" --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
+          xcrun stapler staple "$app"
+          xcrun stapler validate "$app"
+
+      - name: Package macOS application
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/Calculator/Calculator.app" "$RUNNER_TEMP/${{ matrix.asset }}"
+
+      - name: Download and verify Processing 4.5.8 for Linux
         if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
-          archive="$RUNNER_TEMP/processing.tgz"
+          archive="$RUNNER_TEMP/${{ matrix.archive }}"
           extract="$RUNNER_TEMP/processing"
           output="$RUNNER_TEMP/Calculator"
-          asset="$RUNNER_TEMP/${{ matrix.asset }}"
-          url="https://sourceforge.net/projects/processing.mirror/files/processing-0270-3.5.4/processing-3.5.4-linux64.tgz/download"
+          url="https://github.com/processing/processing4/releases/download/processing-1436-4.5.8/${{ matrix.archive }}"
+          expected="${{ matrix.sha256 }}"
 
           mkdir -p "$extract"
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends xvfb libglu1-mesa libxi6 libxrender1 libxtst6
           curl --fail --location --retry 3 "$url" --output "$archive"
-          tar -xzf "$archive" -C "$extract"
+          printf '%s  %s\n' "$expected" "$archive" | sha256sum --check
+          unzip -q "$archive" -d "$extract"
           processing_java="$(find "$extract" -type f -name processing-java -print -quit)"
           if [[ -z "$processing_java" ]]; then
             echo "Could not find processing-java in the Linux archive." >&2
@@ -125,16 +203,69 @@ jobs:
           fi
           chmod +x "$processing_java"
 
-          xvfb-run --auto-servernum "$processing_java" --sketch="$GITHUB_WORKSPACE" --output="$output" --platform=linux --export
-          if [[ ! -x "$output/Calculator" ]]; then
+          "$processing_java" --sketch="$GITHUB_WORKSPACE" --output="$output" --platform=linux --export
+          launcher="$output/Calculator"
+          if [[ ! -x "$launcher" ]]; then
             echo "The exported Linux Calculator launcher is missing or not executable." >&2
             exit 1
           fi
-          tar -czf "$asset" -C "$RUNNER_TEMP" Calculator
 
-      - uses: actions/upload-artifact@v4
+          set +e
+          xvfb-run --auto-servernum timeout --signal=TERM --kill-after=2s 8s "$launcher" >"$RUNNER_TEMP/calculator-smoke.log" 2>&1
+          status=$?
+          set -e
+          if [[ "$status" -ne 124 ]]; then
+            cat "$RUNNER_TEMP/calculator-smoke.log"
+            echo "The Linux GUI smoke test exited with code $status." >&2
+            exit 1
+          fi
+          tar -czf "$RUNNER_TEMP/${{ matrix.asset }}" -C "$RUNNER_TEMP" Calculator
+
+      - name: Authenticode-sign Windows application
+        if: runner.os == 'Windows' && startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          WINDOWS_SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PFX_BASE64) -or [string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PFX_PASSWORD)) {
+            throw "Set WINDOWS_SIGNING_PFX_BASE64 and WINDOWS_SIGNING_PFX_PASSWORD in repository Actions secrets before publishing a release."
+          }
+
+          $certPath = Join-Path $env:RUNNER_TEMP "calculator-signing.pfx"
+          try {
+            $certBytes = [Convert]::FromBase64String(($env:WINDOWS_SIGNING_PFX_BASE64 -replace '\s', ''))
+            [IO.File]::WriteAllBytes($certPath, $certBytes)
+            $kits = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\\10\\bin"
+            $signtool = Get-ChildItem -Path $kits -Filter "signtool.exe" -Recurse -File |
+              Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
+              Sort-Object FullName -Descending |
+              Select-Object -First 1
+            if ($null -eq $signtool) { throw "Could not find the Windows SDK SignTool." }
+
+            $files = Get-ChildItem -Path (Join-Path $env:RUNNER_TEMP "Calculator") -Recurse -File |
+              Where-Object { $_.Extension -in @(".exe", ".dll") }
+            if (-not $files) { throw "No Windows executable or DLL files were found to sign." }
+            foreach ($file in $files) {
+              & $signtool.FullName sign /fd SHA256 /td SHA256 /tr "http://timestamp.digicert.com" /f $certPath /p $env:WINDOWS_SIGNING_PFX_PASSWORD $file.FullName
+              if ($LASTEXITCODE -ne 0) { throw "Authenticode signing failed for $($file.Name)." }
+              & $signtool.FullName verify /pa /all $file.FullName
+              if ($LASTEXITCODE -ne 0) { throw "Authenticode verification failed for $($file.Name)." }
+            }
+          } finally {
+            Remove-Item -LiteralPath $certPath -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Package Windows application
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP "Calculator"
+          Compress-Archive -Path $output -DestinationPath (Join-Path $env:RUNNER_TEMP "${{ matrix.asset }}")
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: calculator-${{ matrix.platform }}
+          name: calculator-${{ matrix.artifact }}
           path: ${{ runner.temp }}/${{ matrix.asset }}
           if-no-files-found: error
           retention-days: 7
@@ -146,7 +277,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: release-assets
           merge-multiple: true
@@ -157,18 +288,20 @@ jobs:
           cd release-assets
           sha256sum calculator-* > SHA256SUMS.txt
 
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           name: Calculator ${{ github.ref_name }}
           body: |
-            Standalone desktop builds of the Processing Calculator:
+            Standalone Processing 4.5.8 builds:
 
-            - Windows 64-bit: `calculator-windows-x64.zip`
-            - macOS Intel: `calculator-macos-intel.zip` (Apple Silicon requires Rosetta)
-            - Linux 64-bit: `calculator-linux-x64.tar.gz`
+            - Windows x64: `calculator-windows-x64.zip`
+            - macOS Intel: `calculator-macos-x64.zip`
+            - macOS Apple Silicon: `calculator-macos-arm64.zip`
+            - Linux x64: `calculator-linux-x64.tar.gz`
+            - Linux ARM64: `calculator-linux-arm64.tar.gz`
 
-            Extract the Windows or Linux archive and run the `Calculator` launcher inside it. Open `Calculator.app` from the macOS archive.
-            Verify downloads with `SHA256SUMS.txt`. The source code is also available below.
+            Extract the Windows or Linux archive and run the `Calculator` launcher inside it. Open `Calculator.app` from either macOS archive.
+            Verify downloads with `SHA256SUMS.txt`. Windows binaries are Authenticode-signed; macOS apps are Developer ID-signed and notarized.
           generate_release_notes: true
           files: release-assets/*
           fail_on_unmatched_files: true
