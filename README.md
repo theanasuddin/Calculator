@@ -1,6 +1,6 @@
 # Calculator
 
-A keyboard-driven desktop calculator built with Processing. Its interface follows the supplied Adobe XD mockup, including the bundled Open Sans fonts, color palette, and sign icons.
+A keyboard-driven desktop calculator built with Processing. Its interface follows the supplied Adobe XD mockup (inspired by the native KaiOS calculator app), including the bundled Open Sans fonts, color palette, and sign icons.
 
 ![Calculator interface design reference](images/calculator-mockup.png)
 
